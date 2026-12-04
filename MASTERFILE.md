@@ -72,7 +72,7 @@ npx vercel --prod --yes
 
 Browser workspace for **US energy intelligence**, map-first:
 
-1. Live electrical map (simulated national graph + real CAISO pull)
+1. Live electrical map (Form EIA-930 hourly balancing authorities, or EMPTY, plus the real CAISO pull). A simulated graph remains only on `#test`.
 2. Demand drivers: AI / data centers, population, industrial manufacturing, private vs public capital
 3. All-source supply / demand / deficit (gas, coal, nuclear, oil, solar, wind, hydro, battery, geothermal, biomass)
 4. Grid division: Eastern / Western / Texas interconnects, ISO/RTO coverage outlines, utilities, interties
@@ -90,10 +90,10 @@ Rail (hash in the URL):
 
 | Label | Hash | View |
 |-------|------|------|
-| Map | `#map` | `GridMapApp` |
-| Demand | `#demand` | `DemandForecastMap` |
-| Balance | `#balance` | `AllSourcesBalanceMap` (`#sources` alias) |
-| USA | `#states` | `StatesCatalogPanel` |
+| Map | `#map` | `EiaNationalMap` (EIA-930). `#test` is the labeled simulator. |
+| Demand | `#demand` | EIA-930 history. Forecast is a separate chart. |
+| Balance | `#balance` | EIA-930 demand, generation, interchange (`#sources` alias) |
+| USA | `#states` | EIA State Electricity Profiles |
 | Assets | `#portfolios` | `PortfoliosPanel` |
 | Fuels | `#fossil` | `FossilFuelsPanel` (`#gas` alias) |
 | Thesis | `#thesis` | `ThesisLibraryPanel` (`#research` alias) |
@@ -138,13 +138,14 @@ Source of truth: `src/data/refreshRates.ts`
 
 | Feed | Rate |
 |------|------|
-| Map stream (simulated national graph) | 0.8 s |
-| CAISO Today's Outlook + weather | 15 s when tab open, 90 s when hidden |
-| Edge cache `/api/live/*` | `s-maxage=10`, SWR 20 s |
+| EIA-930 map, demand, balance, state profiles | Hourly source, lag about 1-2 h. Edge cache `s-maxage=300` on success only. Stale badge after 3 h. |
+| CAISO Today's Outlook + weather | 15 s when tab open, 90 s when hidden. Stale after 10 min (weather 30 min). |
+| Edge cache `/api/live/caiso/*` | `s-maxage=10`, SWR 20 s |
+| `#test` simulated graph | 0.8 s. Labeled TEST DATA. Not the default map. |
 | Scrub playback | 400 ms |
 | Demand / Balance / USA / Assets / Fuels / Thesis | On deploy only |
 
-CAISO via same-origin `/api/live/caiso/*` (Vite proxy in dev, Vercel rewrite in prod). Optional EIA: `VITE_EIA_API_KEY`.
+CAISO via same-origin `/api/live/caiso/*` (Vite middleware in dev and preview, Vercel rewrite in prod). EIA via `/api/live/eia/*` using server env `EIA_API_KEY`. Do not set `VITE_EIA_API_KEY`. A missing key renders EMPTY.
 
 ---
 

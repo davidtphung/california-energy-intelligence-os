@@ -4,14 +4,22 @@
  */
 
 export const REFRESH = {
-  /** Simulated national map stream (nodes / flow / density) */
+  /** #test route only. Simulated national graph. Not a live feed. */
   mapStreamMs: 800,
   /** Real CAISO Today's Outlook + weather pull while tab is visible */
   caisoLiveMs: 15_000,
   /** Back off when the browser tab is hidden */
   caisoHiddenMs: 90_000,
-  /** Edge CDN max-age for /api/live/* (vercel.json must match) */
+  /** CAISO outlook files step every 5 minutes. Badge stale after two misses. */
+  caisoStaleMs: 10 * 60 * 1000,
+  /** Open-Meteo current conditions. */
+  weatherStaleMs: 30 * 60 * 1000,
+  /** Edge CDN max-age for /api/live/caiso (vercel.json must match) */
   edgeSMaxAgeSec: 10,
+  /** EIA-930 is hourly and lags about 1-2 hours. Stale after 3 hours. */
+  eiaStaleMs: 3 * 60 * 60 * 1000,
+  /** Browser refresh and edge s-maxage for /api/live/eia */
+  eiaCacheSec: 300,
   /** Historical / forecast scrub playback step */
   scrubPlaybackMs: 400,
   /**
@@ -40,9 +48,10 @@ export function ageLabel(isoOrMs: string | number | null | undefined, nowMs = Da
 }
 
 export const REFRESH_COPY = {
-  mapStream: `Map stream every ${formatRefreshHuman(REFRESH.mapStreamMs)} (simulated national graph)`,
+  mapStream: `TEST only: simulated national graph every ${formatRefreshHuman(REFRESH.mapStreamMs)}. Not a measurement.`,
   caiso: `CAISO live pull every ${formatRefreshHuman(REFRESH.caisoLiveMs)} when tab is open`,
   caisoHidden: `CAISO backs off to ${formatRefreshHuman(REFRESH.caisoHiddenMs)} when tab is hidden`,
-  edge: `Live proxy edge cache ≤${REFRESH.edgeSMaxAgeSec}s`,
-  catalog: 'Demand / USA / Assets / Fuels / Thesis update on deploy (not a live feed)',
+  edge: `CAISO proxy edge cache ≤${REFRESH.edgeSMaxAgeSec}s`,
+  eia: `EIA-930 hourly, lag ~1-2h. Edge cache about ${REFRESH.eiaCacheSec}s.`,
+  catalog: 'Thesis papers stay labeled catalog. Unsourced sample figures are not shown.',
 } as const

@@ -2,12 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Moon, Sun, Download } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import type { AppView } from '../../types'
-import {
-  getCapacityByTech,
-  getGenerationBySource,
-  getHourlySeries,
-  getKPIs,
-} from '../../data/mockData'
 import { exportJson } from '../../lib/utils'
 import { ViewCounter } from '../ViewCounter'
 
@@ -58,7 +52,7 @@ function LiveClock() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { theme, toggleTheme, view, setView, filters, openStateDetail } = useApp()
+  const { theme, toggleTheme, view, setView, openStateDetail } = useApp()
 
   const go = (id: AppView, hash: string) => {
     setView(id)
@@ -75,6 +69,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           openStateDetail(abbr)
           return
         }
+      }
+      if (raw === 'test' || raw === 'map/test') {
+        setView('map')
+        return
       }
       if (raw in HASH_ALIASES) {
         setView(HASH_ALIASES[raw])
@@ -98,13 +96,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     exportJson(
       {
         exportedAt: new Date().toISOString(),
-        filters,
-        kpis: getKPIs(filters),
-        capacity: getCapacityByTech(filters),
-        generation: getGenerationBySource(filters),
-        hourly: getHourlySeries(filters),
+        note: 'Sample KPI export was removed. Live figures stay on the map, demand, balance, and state pages.',
       },
-      `eis-export-${filters.year}.json`
+      'eis-export.json'
     )
   }
 
@@ -162,7 +156,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <br />
           <ViewCounter compact />
           <br />
-          Map · Demand · stream
+          CAISO · EIA-930
         </div>
 
         <div className="rail-credit">

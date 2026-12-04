@@ -124,14 +124,14 @@ export function AboutPanel() {
         <section className="block about-section">
           <h2 className="page-h2">What this is</h2>
           <p className="sub" style={{ maxWidth: '40rem' }}>
-            EIS is a browser-based energy intelligence workspace. The Map is the center: live
-            electrical metrics, demand drivers (AI data centers, population, industrial),
-            generation construction, ISO/utility structure, and projected firm-capacity balance.
-            Supporting tabs cover states, plant portfolios, fossil fuels, and thesis papers.
+            EIS is a browser-based energy intelligence workspace. The Map shows Form EIA-930 hourly
+            balancing-authority data and the live CAISO outlook. Demand and Balance show that same
+            measured history. State pages show EIA annual profiles. A tile with no source is EMPTY.
           </p>
           <p className="sub" style={{ maxWidth: '40rem' }}>
-            Figures are educational samples scaled to EIA / ISO / operator public ranges, not a
-            substitute for official filings, real-time SCADA, or your utility&apos;s IRP.
+            Nothing here is a substitute for official filings, real-time SCADA, or a utility IRP.
+            The thesis library is a catalog with a named source and date. #test is a labeled
+            simulator and is not a measurement.
           </p>
           <div className="btn-row" style={{ marginTop: '1rem' }}>
             <button
@@ -172,45 +172,38 @@ export function AboutPanel() {
           <h2 className="page-h2">How it works</h2>
           <ol className="about-steps">
             <li>
-              <strong>Map first.</strong> Start on Map. Lenses: Live grid, Demand, All sources,
-              Grid / utilities, Construction, Future deficits.
+              <strong>Map first.</strong> Start on Map. Load, generation, and interchange are the
+              latest EIA-930 hour, or EMPTY if the server key is missing. CAISO fuel mix sits under
+              the map.
             </li>
             <li>
-              <strong>Demand.</strong> Primary Demand tab (also a map lens). AI / data-center peak,
-              population growth, and industrial manufacturing by state, plus private vs public
-              capital ($B sample path). Stacked national charts and leader table.
+              <strong>Demand.</strong> Measured EIA-930 demand (type D). The day-ahead forecast
+              (type DF) is a separate chart and is labeled forecast.
             </li>
             <li>
-              <strong>Balance / All sources.</strong> Production, firm contribution, demand, and
-              deficits for gas, coal, nuclear, oil, solar, wind, hydro, battery, geothermal, and
-              biomass. Timelines 2025-2040 tied to the same AI / population / industrial drivers.
+              <strong>Balance.</strong> Measured EIA-930 demand, net generation, and absolute total
+              interchange. No sample pathway.
             </li>
             <li>
-              <strong>Click to focus.</strong> Nodes, states, projects open a side drawer with
-              metrics. Catalogs stay map-centric.
+              <strong>USA.</strong> EIA State Electricity Profiles: summer capacity, generation,
+              clean share, and trade, each with a period. California also shows the live CAISO panel.
             </li>
             <li>
-              <strong>Live grid.</strong> Simulated stream: load, generation, voltage, current,
-              density, storage SOC, alerts.
+              <strong>Assets, fuels, policy, scenarios.</strong> Unsourced sample catalogs are
+              EMPTY. They come back only with a named primary source and an as-of date.
             </li>
             <li>
-              <strong>Grid / risk.</strong> Eastern / Western / Texas interconnects, ISO/utility
-              footprints, interties, how much each state buys (TWh), and a composite dependence
-              risk (import share, isolation, AI load, fuel mix). Construction and Future deficits
-              remain separate lenses.
+              <strong>Thesis.</strong> Catalog, as of June 22, 2026, source Chronometer Letter III
+              (Got Gas), plus related papers with their own years and URLs.
             </li>
             <li>
-              <strong>USA / Assets / Fuels / Thesis.</strong> State catalog, multi-tech plants,
-              hydrocarbon history, Got Gas and related papers. Policy and Scenario remain on hash
-              (#policy, #scenario).
-            </li>
-            <li>
-              <strong>Export.</strong> CSV/JSON from map tools and catalogs.
+              <strong>#test.</strong> A simulated national graph kept for development. The banner
+              says TEST DATA. It is not the live map.
             </li>
           </ol>
           <p className="sub" style={{ maxWidth: '40rem', marginTop: '1rem' }}>
-            Dark mode and reduced-motion preferences are respected. Role views (analyst / operator /
-            executive) change KPI density on the live map, not access control.
+            Dark mode and reduced-motion preferences are respected. Role views stay on the labeled
+            #test map. They do not change the EIA-930 figures.
           </p>
         </section>
       )}
@@ -219,8 +212,7 @@ export function AboutPanel() {
         <section className="block about-section">
           <h2 className="page-h2">Sources &amp; methods</h2>
           <p className="sub" style={{ maxWidth: '40rem' }}>
-            Data are composite educational samples plus live CAISO pulls where wired. Primary
-            reference families and how often EIS updates:
+            Live tiles name a source and an as-of time. A missing key or a failed pull stays EMPTY.
           </p>
           <div className="table-wrap" style={{ marginTop: '1rem' }}>
             <table className="data-table">
@@ -233,29 +225,39 @@ export function AboutPanel() {
               </thead>
               <tbody>
                 <tr>
-                  <td>Map stream (national graph)</td>
-                  <td>Every 0.8 s (simulated)</td>
-                  <td>Client sample path · not SCADA</td>
+                  <td>National map</td>
+                  <td>EIA-930 hourly, lag about 1-2 hours. Edge cache about 300 s.</td>
+                  <td>Form EIA-930 via /api/live/eia. Server env EIA_API_KEY. The key is not sent to the browser.</td>
                 </tr>
                 <tr>
                   <td>CAISO Today&apos;s Outlook</td>
-                  <td>Every 15 s when tab open · 90 s when hidden · edge ≤10 s</td>
+                  <td>Every 15 s when the tab is open, 90 s when hidden. Edge cache about 10 s. Stale after 10 min.</td>
                   <td>CAISO public CSV via /api/live/caiso</td>
                 </tr>
                 <tr>
                   <td>CA weather (Open-Meteo)</td>
-                  <td>Same pull cycle as CAISO</td>
+                  <td>Same pull cycle as CAISO. Stale after 30 min. Shown even if the fuel table fails.</td>
                   <td>open-meteo.com</td>
                 </tr>
                 <tr>
-                  <td>EIA CISO hourly</td>
-                  <td>Same cycle if VITE_EIA_API_KEY set</td>
-                  <td>EIA Open Data</td>
+                  <td>Demand / Balance</td>
+                  <td>EIA-930 history. Forecast is a separate labeled series.</td>
+                  <td>Form EIA-930. EMPTY if EIA_API_KEY is not set.</td>
                 </tr>
                 <tr>
-                  <td>Demand / Balance / USA / Assets / Fuels / Thesis</td>
-                  <td>On deploy only (static catalog)</td>
-                  <td>Sample models scaled to public ranges</td>
+                  <td>USA state profiles</td>
+                  <td>Annual catalog. The period year is the as-of label.</td>
+                  <td>EIA State Electricity Profiles</td>
+                </tr>
+                <tr>
+                  <td>Thesis</td>
+                  <td>Catalog, as of June 22, 2026</td>
+                  <td>Chronometer Letter III (Got Gas) and the cited papers</td>
+                </tr>
+                <tr>
+                  <td>#test map</td>
+                  <td>Every 0.8 s, labeled TEST DATA</td>
+                  <td>Simulated graph. Not a measurement. Not the default map.</td>
                 </tr>
               </tbody>
             </table>
@@ -273,42 +275,42 @@ export function AboutPanel() {
                 <tr>
                   <td>Generation &amp; capacity</td>
                   <td>EIA-860 / 860m, EIA Electric Power Monthly, plant operator reports</td>
-                  <td>State fleets, construction map, portfolios</td>
+                  <td>State profile page when EIA returns Table 1 and Table 4. Assets catalog is EMPTY.</td>
                 </tr>
                 <tr>
                   <td>Operations &amp; markets</td>
                   <td>CAISO OASIS, ERCOT, PJM, MISO, SPP, NYISO, ISO-NE public dashboards</td>
-                  <td>Live map stream + CAISO real load badge</td>
+                  <td>EIA-930 hourly map. CAISO outlook under the map and on #state/CA.</td>
                 </tr>
                 <tr>
                   <td>Grid structure</td>
                   <td>NERC, FERC, ISO/RTO about pages, EIA-861 utility lists</td>
-                  <td>Interconnect / zone / utility schematic map</td>
+                  <td>EMPTY. The old intertie MW schematic had no per-figure source.</td>
                 </tr>
                 <tr>
                   <td>Demand outlook</td>
                   <td>EIA AEO, NREL, ISO load forecasts, IRPs</td>
-                  <td>Demand + Balance all-source map (sample path)</td>
+                  <td>Demand and Balance show EIA-930 history, or EMPTY.</td>
                 </tr>
                 <tr>
                   <td>Fossil / fuels</td>
                   <td>EIA petroleum, natural gas, coal historical series</td>
-                  <td>Fuels tab annual series</td>
+                  <td>EMPTY. The fuels tab sample series had no per-figure source.</td>
                 </tr>
                 <tr>
                   <td>Hydro &amp; plants</td>
                   <td>USACE, USBR, TVA, BPA, EIA plant inventory</td>
-                  <td>Major plant catalogs</td>
+                  <td>EMPTY. Plant nameplate samples are not shown.</td>
                 </tr>
                 <tr>
                   <td>Policy</td>
                   <td>Federal statutes, FERC, state PUCs, local ordinances (summaries)</td>
-                  <td>Policy hash route</td>
+                  <td>EMPTY until each row has a primary source URL and date.</td>
                 </tr>
                 <tr>
                   <td>Trade / transfers</td>
                   <td>EIA state-to-state electricity, intertie public ratings</td>
-                  <td>USA trade samples; intertie MW samples</td>
+                  <td>State trade from EIA source and disposition, or EMPTY. Intertie MW samples are not shown.</td>
                 </tr>
               </tbody>
             </table>
@@ -318,9 +320,10 @@ export function AboutPanel() {
           </h3>
           <ul className="about-steps" style={{ listStyle: 'disc', paddingLeft: '1.25rem' }}>
             <li>Not real-time SCADA or billing-grade metering.</li>
-            <li>Zone blobs and utility dots are approximate, not service-territory polygons.</li>
-            <li>Construction COD years and MW are public-scale samples; queues change weekly.</li>
-            <li>Future deficit/surplus is a stylized firm-capacity path, not an IRP case.</li>
+            <li>EIA-930 is hourly and lags about 1 to 2 hours. The label on the map says so.</li>
+            <li>A CAISO forecast reported as 0 is shown as EMPTY.</li>
+            <li>National load is a sum of reporting balancing authorities at one shared hour, with the count shown.</li>
+            <li>Only California, Texas, and New York are treated as a single EIA-930 authority (CISO, ERCO, NYIS). That hourly reading is not an annual state peak.</li>
           </ul>
           <p className="sub" style={{ maxWidth: '40rem', marginTop: '1rem' }}>
             Official portals:{' '}

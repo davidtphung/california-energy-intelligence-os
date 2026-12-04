@@ -62,10 +62,11 @@ export function ThesisLibraryPanel() {
             Got Gas and the AI-power research stack
           </h1>
           <p className="mapcentric-lede">
-            Anchor is Chronometer Letter III (Got Gas). The library now holds both sides: shortage
-            / tight-gas theses and official, academic, and NGO work that treats DC load as a wide
-            range, an efficiency story, or an overstated IRP queue. Educational map of the debate,
-            not investment advice.
+            Catalog, as of June 22, 2026, source Chronometer Letter III (Got Gas). The library holds
+            both sides: shortage and tight-gas theses, and official, academic, and NGO work that
+            treats data-center load as a wide range, an efficiency story, or an overstated IRP
+            queue. Each paper keeps its own year and URL. This is not a live feed and not
+            investment advice.
           </p>
         </div>
         <div className="mapcentric-kpis">
@@ -213,6 +214,13 @@ export function ThesisLibraryPanel() {
           <section className="block">
             <p className="kicker">The arithmetic (base case)</p>
             <h2 className="page-h2">Incremental supply vs demand to 2030</h2>
+            <p className="sub">
+              Catalog, as of June 22, 2026, source{' '}
+              <a href={GOT_GAS_DIGEST.url} target="_blank" rel="noopener noreferrer">
+                Chronometer Letter III (Got Gas)
+              </a>
+              . These figures are the letter&apos;s base case. They are not a live measurement.
+            </p>
             <div className="thesis-math-grid">
               <div className="thesis-math-card is-supply">
                 <span className="kicker">Production add (max)</span>

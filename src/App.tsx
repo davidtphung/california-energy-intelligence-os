@@ -3,17 +3,10 @@ import { AppProvider, useApp } from './context/AppContext'
 import { ViewCounterProvider } from './context/ViewCounterContext'
 import { AppShell } from './components/layout/AppShell'
 import { GridMapApp } from './components/grid/GridMapApp'
-import { DemandForecastMap } from './components/grid/DemandForecastMap'
-import { AllSourcesBalanceMap } from './components/grid/AllSourcesBalanceMap'
-import { PortfoliosPanel } from './components/panels/PortfoliosPanel'
-import { StatesCatalogPanel } from './components/panels/StatesCatalogPanel'
+import { EiaHistoryPanel } from './components/live/EiaHistoryPanel'
+import { StatesLivePanel } from './components/live/StatesLivePanel'
 import { StateDetailPanel } from './components/panels/StateDetailPanel'
-import { FossilFuelsPanel } from './components/panels/FossilFuelsPanel'
-import { PolicyPanel } from './components/panels/PolicyPanel'
-import { ConsistencyPanel } from './components/panels/ConsistencyPanel'
-import { ScenarioPlanner } from './components/panels/ScenarioPlanner'
-import { DataEngineering } from './components/panels/DataEngineering'
-import { DeveloperPanel } from './components/panels/DeveloperPanel'
+import { EmptiedCatalog } from './components/panels/EmptiedCatalog'
 import { AboutPanel } from './components/panels/AboutPanel'
 import { ThesisLibraryPanel } from './components/panels/ThesisLibraryPanel'
 
@@ -28,42 +21,42 @@ function ViewRouter() {
       panel = <GridMapApp />
       break
     case 'demand':
-      panel = <DemandForecastMap />
+      panel = <EiaHistoryPanel kind="demand" />
       break
     case 'balance':
-      panel = <AllSourcesBalanceMap />
+      panel = <EiaHistoryPanel kind="balance" />
       break
     case 'portfolios':
-      panel = <PortfoliosPanel />
+      panel = <EmptiedCatalog view="portfolios" />
       break
     case 'states':
-      panel = <StatesCatalogPanel />
+      panel = <StatesLivePanel />
       break
     case 'state-detail':
       panel = <StateDetailPanel />
       break
     case 'fossil':
     case 'gas':
-      panel = <FossilFuelsPanel />
+      panel = <EmptiedCatalog view="fossil" />
       break
     case 'policy':
-      panel = <PolicyPanel />
+      panel = <EmptiedCatalog view="policy" />
       break
     case 'consistency':
-      panel = <ConsistencyPanel />
+      panel = <EmptiedCatalog view="consistency" />
       break
     case 'scenarios':
-      panel = <ScenarioPlanner />
+      panel = <EmptiedCatalog view="scenarios" />
       break
     case 'research':
     case 'thesis':
       panel = <ThesisLibraryPanel />
       break
     case 'data-engineering':
-      panel = <DataEngineering />
+      panel = <EmptiedCatalog view="data-engineering" />
       break
     case 'developer':
-      panel = <DeveloperPanel />
+      panel = <EmptiedCatalog view="developer" />
       break
     case 'about':
       panel = <AboutPanel />

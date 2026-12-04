@@ -1,336 +1,248 @@
-import { useMemo } from 'react'
-import {
-  US_STATES,
-  fuelStack,
-  rankOf,
-  stateByAbbr,
-  totals,
-} from '../../data/usStates'
-import { tradeOf } from '../../data/energyTrade'
+import { stateByAbbr, US_STATES } from '../../data/usStates'
+import { STATE_PRIMARY_BA } from '../../data/baAnchors'
+import { REFRESH } from '../../data/refreshRates'
 import { useApp } from '../../context/AppContext'
-import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { LiveGridPanel } from './LiveGridPanel'
-import { CaliforniaTradeDetail } from '../charts/ImportExportChart'
+import { EiaBlocked, fmtNum, LiveStamp } from '../live/LiveStamp'
+import { useEia, type EiaHistory, type EiaStates } from '../live/useEia'
+
+function yearMs(period: string | null): number | null {
+  if (!period || !/^\d{4}$/.test(period)) return null
+  return Date.parse(`${period}-12-31T00:00:00Z`)
+}
 
 export function StateDetailPanel() {
   const { selectedStateAbbr, openStateDetail, setView, setDrilldown } = useApp()
-
-  const state = useMemo(
-    () => (selectedStateAbbr ? stateByAbbr(selectedStateAbbr) : null) ?? US_STATES[0],
-    [selectedStateAbbr]
+  const abbr = (selectedStateAbbr || 'CA').toUpperCase()
+  const identity = stateByAbbr(abbr)
+  const name = identity?.name || abbr
+  const eia = useEia<EiaStates>('/api/live/eia/states')
+  void eia.tick
+  const row = eia.body?.ok ? eia.body.states?.[abbr] : undefined
+  const primary = STATE_PRIMARY_BA[abbr]
+  const demand = useEia<EiaHistory>(
+    primary ? `/api/live/eia/history?types=D&respondent=${primary.id}` : null
   )
-
-  const trade = tradeOf(state.abbr)
-  const stack = fuelStack(state)
-  const us = totals(US_STATES)
-
-  const ranks = useMemo(
-    () => ({
-      capacity: rankOf(state.abbr, 'capacityGw'),
-      clean: rankOf(state.abbr, 'cleanPct'),
-      solar: rankOf(state.abbr, 'solarGw'),
-      wind: rankOf(state.abbr, 'windGw'),
-      nuclear: rankOf(state.abbr, 'nuclearGw'),
-      storage: rankOf(state.abbr, 'storageGw'),
-      peak: rankOf(state.abbr, 'peakGw'),
-      gen: rankOf(state.abbr, 'generationTwh'),
-    }),
-    [state.abbr]
-  )
-
-  const peers = useMemo(
-    () =>
-      US_STATES.filter(
-        (s) => s.abbr !== state.abbr && (s.region === state.region || s.grid === state.grid)
-      )
-        .sort((a, b) => b.capacityGw - a.capacityGw)
-        .slice(0, 8),
-    [state]
-  )
-
-  const neighbors = useMemo(() => {
-    const names = new Set([...(trade?.importFrom ?? []), ...(trade?.exportTo ?? [])])
-    return US_STATES.filter(
-      (s) => names.has(s.abbr) || [...names].some((n) => n.includes(s.abbr))
-    ).slice(0, 10)
-  }, [trade])
-
-  const goBack = () => {
-    setView('overview')
-    setDrilldown(null)
-    window.history.replaceState(null, '', '#overview')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
+  void demand.tick
+  const series = demand.body?.ok ? demand.body.series ?? [] : []
+  const latest = series.length ? series[series.length - 1] : null
+  const peak = series.reduce<{ mw: number; periodUtc: string | null } | null>((best, p) => {
+    if (p.demandMw == null) return best
+    if (!best || p.demandMw > best.mw) return { mw: p.demandMw, periodUtc: p.periodUtc }
+    return best
+  }, null)
+  const sourceUrl = eia.body?.sourceUrl || 'https://www.eia.gov/electricity/state/'
 
   const goCatalog = () => {
     setView('states')
+    setDrilldown(null)
     window.history.replaceState(null, '', '#states')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const net = trade ? trade.exportsTwh - trade.importsTwh : 0
-
   return (
     <div id="state-detail" className="fadein t1 state-detail">
       <div className="state-detail-nav">
-        <Button size="sm" onClick={goBack}>
-          Overview
-        </Button>
         <Button size="sm" onClick={goCatalog}>
           USA catalog
         </Button>
         <span className="mono muted" style={{ fontSize: '0.75rem' }}>
-          #{state.abbr}
+          #{abbr}
         </span>
       </div>
 
       <div className="intro">
         <strong>
-          {state.name}{' '}
+          {name}{' '}
           <span className="mono muted" style={{ fontWeight: 500, fontSize: '0.95rem' }}>
-            {state.abbr}
+            {abbr}
           </span>
         </strong>
-        <p>{state.note}</p>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-          <Badge variant="info">{state.region}</Badge>
-          <Badge>{state.grid}</Badge>
-          {state.abbr === 'CA' && <Badge variant="success">Live CAISO available</Badge>}
-          {state.abbr === 'PR' && <Badge variant="warning">Territory</Badge>}
-        </div>
+        <p>Live and annual figures below come from CAISO or EIA. Sample profile stats are not shown.</p>
       </div>
 
-      <div className="metric-strip">
-        <div className="metric" style={{ cursor: 'default' }}>
-          <span className="metric-label">Capacity</span>
-          <span className="metric-value">
-            {state.capacityGw}
-            <span className="metric-unit">GW</span>
-          </span>
-          <span className="metric-hint">
-            #{ranks.capacity.rank} of {ranks.capacity.of} states
-          </span>
-        </div>
-        <div className="metric" style={{ cursor: 'default' }}>
-          <span className="metric-label">Peak load</span>
-          <span className="metric-value">
-            {state.peakGw}
-            <span className="metric-unit">GW</span>
-          </span>
-          <span className="metric-hint">
-            #{ranks.peak.rank} · gen {state.generationTwh} TWh
-          </span>
-        </div>
-        <div className="metric" style={{ cursor: 'default' }}>
-          <span className="metric-label">Clean share</span>
-          <span className="metric-value">
-            {state.cleanPct}
-            <span className="metric-unit">%</span>
-          </span>
-          <span className="metric-hint">
-            #{ranks.clean.rank} · US avg {us.cleanAvg.toFixed(0)}%
-          </span>
-        </div>
-        <div className="metric" style={{ cursor: 'default' }}>
-          <span className="metric-label">Primary fuel</span>
-          <span className="metric-value" style={{ fontSize: '1.05rem' }}>
-            {state.primary}
-          </span>
-          <span className="metric-hint">then {state.secondary}</span>
-        </div>
-      </div>
+      {abbr === 'CA' ? <LiveGridPanel /> : null}
 
-      <div className="grid-2" style={{ alignItems: 'start' }}>
-        <section className="block">
-          <p className="kicker">Fleet</p>
-          <h2 className="page-h2">All energy sources</h2>
-          <p className="sub">
-            Full nameplate mix: coal, gas, nuclear, hydro, wind, solar, and storage (not clean-only).
+      <section className="block">
+        <p className="kicker">EIA-930 demand</p>
+        <h2 className="page-h2">Hourly demand</h2>
+        {primary ? (
+          <>
+            <p className="sub">{primary.note} EIA-930 hourly, lag ~1-2h. This is not an annual state peak.</p>
+            <EiaBlocked loading={demand.loading && !demand.body} error={demand.error} code={demand.code} />
+            {!demand.error && demand.body?.ok ? (
+              <>
+                <div className="metric-strip">
+                  <div className="metric" style={{ cursor: 'default' }}>
+                    <span className="metric-label">Latest hour</span>
+                    <span className="metric-value">
+                      {fmtNum(latest?.demandMw, 0)}
+                      <span className="metric-unit">MW</span>
+                    </span>
+                  </div>
+                  <div className="metric" style={{ cursor: 'default' }}>
+                    <span className="metric-label">Max in this pull</span>
+                    <span className="metric-value">
+                      {fmtNum(peak?.mw, 0)}
+                      <span className="metric-unit">MW</span>
+                    </span>
+                    <span className="metric-hint">highest type D hour returned, not an annual peak</span>
+                  </div>
+                </div>
+                <LiveStamp
+                  source={`EIA-930 ${primary.id}`}
+                  href={demand.body.sourceUrl || 'https://www.eia.gov/electricity/gridmonitor/about'}
+                  asOfMs={latest?.periodUtc ? Date.parse(latest.periodUtc) : null}
+                  staleAfterMs={REFRESH.eiaStaleMs}
+                  cadence="EIA-930 hourly, lag ~1-2h"
+                />
+              </>
+            ) : null}
+          </>
+        ) : (
+          <p className="empty-block">
+            <strong className="empty-figure">EMPTY</strong>
+            <span>
+              {' '}
+              No single EIA-930 balancing authority covers {name}. Hourly demand is not shown as a
+              state peak.
+            </span>
           </p>
-          <div className="state-stack-bar" aria-hidden>
-            {stack.map((p) => (
-              <div
-                key={p.key}
-                className="state-stack-seg"
-                style={{ width: `${Math.max(p.pct, p.gw > 0 ? 0.4 : 0)}%`, background: p.color }}
-                title={`${p.key}: ${p.gw} GW (${p.pct.toFixed(1)}%)`}
-              />
-            ))}
-          </div>
-          <div className="state-stack-legend">
-            {stack.map((p) => (
-              <span key={p.key}>
-                <i style={{ background: p.color }} />
-                {p.key} {p.gw} GW
-                <span className="muted"> ({p.pct.toFixed(0)}%)</span>
-              </span>
-            ))}
-          </div>
-          <table className="list-table" style={{ marginTop: '1rem' }}>
-            <tbody>
-              <tr>
-                <th scope="row">Coal</th>
-                <td className="mono">{state.coalGw} GW</td>
-              </tr>
-              <tr>
-                <th scope="row">Natural gas</th>
-                <td className="mono">{state.gasGw} GW</td>
-              </tr>
-              <tr>
-                <th scope="row">Nuclear</th>
-                <td className="mono">
-                  {state.nuclearGw} GW · rank #{ranks.nuclear.rank}
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Hydro</th>
-                <td className="mono">{state.hydroGw} GW</td>
-              </tr>
-              <tr>
-                <th scope="row">Wind</th>
-                <td className="mono">
-                  {state.windGw} GW · rank #{ranks.wind.rank}
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Solar</th>
-                <td className="mono">
-                  {state.solarGw} GW · rank #{ranks.solar.rank}
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Storage</th>
-                <td className="mono">
-                  {state.storageGw} GW · rank #{ranks.storage.rank}
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Annual gen</th>
-                <td className="mono">
-                  {state.generationTwh} TWh · rank #{ranks.gen.rank}
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Primary / secondary</th>
-                <td>
-                  {state.primary} · {state.secondary}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </section>
+        )}
+      </section>
 
-        <section className="block">
-          <p className="kicker">Trade</p>
-          <h2 className="page-h2">Import and export</h2>
-          {trade ? (
-            <>
+      <section className="block">
+        <p className="kicker">Annual profile</p>
+        <h2 className="page-h2">EIA state electricity profile</h2>
+        <EiaBlocked loading={eia.loading && !eia.body} error={eia.error} code={eia.code} />
+        {eia.body?.ok ? (
+          <>
+            <div className="metric-strip">
+              <div className="metric" style={{ cursor: 'default' }}>
+                <span className="metric-label">Summer capacity</span>
+                <span className="metric-value">
+                  {fmtNum(row?.capacityMw, 0)}
+                  {row?.capacityMw != null ? <span className="metric-unit">MW</span> : null}
+                </span>
+                <span className="metric-hint">{row?.capacityPeriod ? `period ${row.capacityPeriod}` : 'Table 1'}</span>
+              </div>
+              <div className="metric" style={{ cursor: 'default' }}>
+                <span className="metric-label">Net generation</span>
+                <span className="metric-value">
+                  {fmtNum(row?.generationThousandMwh, 0)}
+                  {row?.generationThousandMwh != null ? (
+                    <span className="metric-unit">thousand MWh</span>
+                  ) : null}
+                </span>
+                <span className="metric-hint">
+                  {row?.generationThousandMwh != null
+                    ? `${fmtNum(row.generationThousandMwh / 1000, 1)} TWh if the column is thousand MWh`
+                    : 'Table 1'}
+                </span>
+              </div>
+              <div className="metric" style={{ cursor: 'default' }}>
+                <span className="metric-label">Clean share</span>
+                <span className="metric-value">
+                  {fmtNum(row?.cleanSharePct, 1)}
+                  {row?.cleanSharePct != null ? <span className="metric-unit">%</span> : null}
+                </span>
+                <span className="metric-hint">
+                  {row?.cleanSharePeriod
+                    ? `generation mix ${row.cleanSharePeriod}`
+                    : 'not in this response'}
+                </span>
+              </div>
+              <div className="metric" style={{ cursor: 'default' }}>
+                <span className="metric-label">Prime source</span>
+                <span className="metric-value" style={{ fontSize: '1.05rem' }}>
+                  {row?.primeSource || 'EMPTY'}
+                </span>
+                <span className="metric-hint">EIA Table 1 text</span>
+              </div>
+            </div>
+            <LiveStamp
+              source="EIA State Electricity Profiles"
+              href={sourceUrl}
+              asOfMs={yearMs(row?.capacityPeriod || row?.generationPeriod || null)}
+              staleAfterMs={400 * 24 * 60 * 60 * 1000}
+              cadence={
+                row?.capacityPeriod
+                  ? `catalog, as of ${row.capacityPeriod}, source EIA State Electricity Profiles`
+                  : 'annual catalog'
+              }
+            />
+
+            <h3 className="page-h2">Source capability</h3>
+            {row?.bySource && row.bySource.length ? (
+              <table className="list-table">
+                <tbody>
+                  {row.bySource.map((s) => (
+                    <tr key={`${s.id}-${s.name}`}>
+                      <th scope="row">{s.name}</th>
+                      <td className="mono">{fmtNum(s.capabilityMw, 0)} MW</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="empty-block">
+                <strong className="empty-figure">EMPTY</strong>
+                <span> {row?.bySourceNote || 'No total-sector capability rows for this state.'}</span>
+              </p>
+            )}
+            {row?.bySourcePeriod ? (
+              <LiveStamp
+                source="EIA State Electricity Profiles Table 4"
+                href="https://www.eia.gov/opendata/browser/electricity/state-electricity-profiles/capability"
+                asOfMs={yearMs(row.bySourcePeriod)}
+                staleAfterMs={400 * 24 * 60 * 60 * 1000}
+                cadence={`catalog, as of ${row.bySourcePeriod}, source EIA-860 capability`}
+              />
+            ) : null}
+
+            <h3 className="page-h2">Trade</h3>
+            {row?.trade ? (
               <table className="list-table">
                 <tbody>
                   <tr>
-                    <th scope="row">Imports</th>
-                    <td className="mono" style={{ color: 'var(--highlight)' }}>
-                      {trade.importsTwh} TWh/yr
-                    </td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Exports</th>
-                    <td className="mono">{trade.exportsTwh} TWh/yr</td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Net export</th>
+                    <th scope="row">Net interstate trade</th>
                     <td className="mono">
-                      {net >= 0 ? '+' : ''}
-                      {net} TWh ({net >= 0 ? 'exporter' : 'importer'})
+                      {fmtNum(row.trade.netInterstateTradeMillionKwh, 0)} million kWh
                     </td>
                   </tr>
                   <tr>
-                    <th scope="row">Import from</th>
-                    <td>{trade.importFrom.join(' · ') || 'none listed'}</td>
+                    <th scope="row">International imports</th>
+                    <td className="mono">
+                      {fmtNum(row.trade.internationalImportsMillionKwh, 0)} million kWh
+                    </td>
                   </tr>
                   <tr>
-                    <th scope="row">Export to</th>
-                    <td>{trade.exportTo.join(' · ') || 'none listed'}</td>
+                    <th scope="row">International exports</th>
+                    <td className="mono">
+                      {fmtNum(row.trade.internationalExportsMillionKwh, 0)} million kWh
+                    </td>
                   </tr>
                 </tbody>
               </table>
-              <p className="sub" style={{ marginTop: 10 }}>
-                {trade.note}
+            ) : (
+              <p className="empty-block">
+                <strong className="empty-figure">EMPTY</strong>
+                <span> No source-disposition row for this state.</span>
               </p>
-            </>
-          ) : (
-            <p className="sub">No trade sample for this jurisdiction.</p>
-          )}
-
-          {neighbors.length > 0 && (
-            <>
-              <p className="kicker" style={{ marginTop: '1.15rem' }}>
-                Trade partners on map
-              </p>
-              <div className="state-chip-row">
-                {neighbors.map((n) => (
-                  <button
-                    key={n.abbr}
-                    type="button"
-                    className="state-chip"
-                    onClick={() => openStateDetail(n.abbr)}
-                  >
-                    <span className="mono">{n.abbr}</span> {n.name}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </section>
-      </div>
-
-      <hr className="rule" />
-
-      <section className="block">
-        <p className="kicker">Peers</p>
-        <h2 className="page-h2">
-          Same region or grid
-        </h2>
-        <p className="sub">
-          Other jurisdictions in {state.region} or {state.grid}. Open any for a full page.
-        </p>
-        <div className="state-chip-row">
-          {peers.map((p) => (
-            <button
-              key={p.abbr}
-              type="button"
-              className="state-chip"
-              onClick={() => openStateDetail(p.abbr)}
-            >
-              <span className="mono">{p.abbr}</span>
-              <span>
-                {p.name} · {p.capacityGw} GW · {p.cleanPct}% clean
-              </span>
-            </button>
-          ))}
-          {peers.length === 0 && <p className="muted">No peers listed.</p>}
-        </div>
+            )}
+            {row?.trade?.period ? (
+              <LiveStamp
+                source="EIA State Electricity Profiles Table 10"
+                href="https://www.eia.gov/opendata/browser/electricity/state-electricity-profiles/source-disposition"
+                asOfMs={yearMs(row.trade.period)}
+                staleAfterMs={400 * 24 * 60 * 60 * 1000}
+                cadence={`catalog, as of ${row.trade.period}, source EIA supply and disposition`}
+              />
+            ) : null}
+          </>
+        ) : null}
       </section>
-
-      {state.abbr === 'CA' && (
-        <>
-          <hr className="rule" />
-          <section className="block">
-            <p className="kicker">California deep dive</p>
-            <h2 className="page-h2">Live CAISO + trade detail</h2>
-            <p className="sub">
-              California is the home workspace with live ISO feeds and richer trade notes.
-            </p>
-            <LiveGridPanel />
-            <div style={{ marginTop: '1.25rem' }}>
-              <CaliforniaTradeDetail />
-            </div>
-          </section>
-        </>
-      )}
-
-      <hr className="rule" />
 
       <section className="block">
         <p className="kicker">Browse</p>
@@ -340,7 +252,7 @@ export function StateDetailPanel() {
             <button
               key={s.abbr}
               type="button"
-              className={`state-abbr-btn${s.abbr === state.abbr ? ' is-on' : ''}`}
+              className={`state-abbr-btn${s.abbr === abbr ? ' is-on' : ''}`}
               onClick={() => openStateDetail(s.abbr)}
               title={s.name}
             >
@@ -349,17 +261,6 @@ export function StateDetailPanel() {
           ))}
         </div>
       </section>
-
-      <p className="footer-line">
-        State profile · EIA-scale sample ·{' '}
-        <button type="button" className="linkish" onClick={goBack}>
-          Overview
-        </button>{' '}
-        ·{' '}
-        <button type="button" className="linkish" onClick={goCatalog}>
-          USA catalog
-        </button>
-      </p>
     </div>
   )
 }

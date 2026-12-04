@@ -67,7 +67,7 @@ Map lenses: Live grid · Demand · All sources · Grid / risk · Construction ·
 
 1. **Demand** — AI / population / industrial peak + private vs public capex (`demandForecast.ts`, `DemandForecastMap.tsx`)
 2. **Balance** — all sources (gas, coal, nuclear, oil, solar, wind, hydro, battery, geo, bio) supply/demand/deficit (`allSourceBalance.ts`)
-3. **Live refresh** — CAISO 15s (90s hidden), map stream 0.8s, edge s-maxage 10s (`refreshRates.ts`)
+3. **Live refresh.** CAISO 15s (90s hidden). National map is EIA-930 via server `EIA_API_KEY` (not `VITE_EIA_API_KEY`). The 0.8s graph is `#test` only.
 4. **Grid / risk** — interconnects, ISO coverage, utilities, state/utility buys and composite risk (`GridInterconnectMap.tsx`, `stateDependency.ts`)
 5. **Region outlines** then **realistic US state lines** — US Atlas 10m geoms (`usStateGeoms.json`, `UsBasemap.tsx`, `RegionCoverageLayer.tsx`)
 6. **Thesis library** — Got Gas plus both-sides papers; EIA TIE **67944** (record 2026 gas production) + STEO, DPR, weekly storage, GOR (`gasThesisPapers.ts`)

@@ -3,7 +3,7 @@
  * Isochrone-like density for power systems: flow, load, voltage, current, storage.
  */
 
-import { useMemo, useState, useCallback } from 'react'
+import { useMemo, useState, useCallback, useEffect } from 'react'
 import {
   Download,
   Pause,
@@ -43,11 +43,9 @@ import { exportCsv } from '../../lib/utils'
 import { useApp } from '../../context/AppContext'
 import { useLiveGrid } from '../../hooks/useLiveGrid'
 import { ageLabel, formatRefreshHuman, REFRESH, REFRESH_COPY } from '../../data/refreshRates'
-import { FutureBalanceMap } from './FutureBalanceMap'
-import { ConstructionProjectsMap } from './ConstructionProjectsMap'
-import { GridInterconnectMap } from './GridInterconnectMap'
-import { DemandForecastMap } from './DemandForecastMap'
-import { AllSourcesBalanceMap } from './AllSourcesBalanceMap'
+import { EiaHistoryPanel } from '../live/EiaHistoryPanel'
+import { EiaNationalMap } from '../live/EiaNationalMap'
+import { EmptiedCatalog } from '../panels/EmptiedCatalog'
 
 const W = 1100
 const H = 640
@@ -97,7 +95,17 @@ function MapLensBar({
   )
 }
 
-export function GridMapApp() {
+function useLocationHash() {
+  const [hash, setHash] = useState(() => (typeof window === 'undefined' ? '' : window.location.hash))
+  useEffect(() => {
+    const onHash = () => setHash(window.location.hash)
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+  return hash
+}
+
+function SimulatedGridMap() {
   const { theme, openStateDetail } = useApp()
   const [lens, setLens] = useState<MapLens>('live')
   const [filters, setFilters] = useState<GridFilters>(DEFAULT_FILTERS)
@@ -225,7 +233,7 @@ export function GridMapApp() {
     return (
       <div className="gmap fadein t1" id="grid-map">
         <MapLensBar lens={lens} setLens={setLens} />
-        <DemandForecastMap />
+        <EiaHistoryPanel kind="demand" />
       </div>
     )
   }
@@ -234,41 +242,29 @@ export function GridMapApp() {
     return (
       <div className="gmap fadein t1" id="grid-map">
         <MapLensBar lens={lens} setLens={setLens} />
-        <AllSourcesBalanceMap />
+        <EiaHistoryPanel kind="balance" />
       </div>
     )
   }
 
-  if (lens === 'grid') {
+  if (lens === 'grid' || lens === 'build' || lens === 'future') {
     return (
       <div className="gmap fadein t1" id="grid-map">
         <MapLensBar lens={lens} setLens={setLens} />
-        <GridInterconnectMap />
-      </div>
-    )
-  }
-
-  if (lens === 'build') {
-    return (
-      <div className="gmap fadein t1" id="grid-map">
-        <MapLensBar lens={lens} setLens={setLens} />
-        <ConstructionProjectsMap />
-      </div>
-    )
-  }
-
-  if (lens === 'future') {
-    return (
-      <div className="gmap fadein t1" id="grid-map">
-        <MapLensBar lens={lens} setLens={setLens} />
-        <FutureBalanceMap />
+        <EmptiedCatalog view={lens} />
       </div>
     )
   }
 
   return (
     <div className="gmap mapcentric fadein t1" id="grid-map">
-      {/* Same shell as Construction / Future / Grid: tabs on top, copy below */}
+      <p className="empty-block">
+        <strong className="empty-figure">TEST DATA</strong>
+        <span>
+          {' '}
+          Simulated national graph. Not a measurement. Not a live feed. The live map is #map.
+        </span>
+      </p>
       <MapLensBar lens={lens} setLens={setLens} />
 
       <header className="mapcentric-head">
@@ -301,7 +297,7 @@ export function GridMapApp() {
           <div className="mapcentric-kpi">
             <span>CAISO real</span>
             <strong style={{ color: caisoDemandGw != null ? 'var(--ok)' : undefined }}>
-              {caisoDemandGw != null ? caisoDemandGw.toFixed(2) : '—'}
+              {caisoDemandGw != null ? caisoDemandGw.toFixed(2) : 'EMPTY'}
               <em>GW</em>
             </strong>
           </div>
@@ -976,10 +972,15 @@ export function GridMapApp() {
       </footer>
 
       <p className="footer-line">
-        National graph simulated every {formatRefreshHuman(REFRESH.mapStreamMs)} · CAISO Today&apos;s
-        Outlook every {formatRefreshHuman(REFRESH.caisoLiveMs)} (edge ≤{REFRESH.edgeSMaxAgeSec}s) ·
-        catalogs on deploy
+        TEST DATA. Simulated national graph every {formatRefreshHuman(REFRESH.mapStreamMs)}. Not a
+        measurement. CAISO numbers in this test view are the live pull.
       </p>
     </div>
   )
+}
+
+export function GridMapApp() {
+  const hash = useLocationHash()
+  if (hash === '#test' || hash === '#map/test') return <SimulatedGridMap />
+  return <EiaNationalMap />
 }

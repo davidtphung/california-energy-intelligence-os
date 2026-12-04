@@ -14,18 +14,23 @@ import {
 import { useLiveGrid } from '../../hooks/useLiveGrid'
 import { cleanShareFromFuel } from '../../data/liveSources'
 import { ageLabel, formatRefreshHuman, REFRESH } from '../../data/refreshRates'
+import { caisoIntervalMs, parseCaisoLocal, parsePacificIsoLocal } from '../../lib/time'
 import { useApp } from '../../context/AppContext'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
+import { LiveStamp } from '../live/LiveStamp'
 import { RefreshCw } from 'lucide-react'
 
+const CAISO_OUTLOOK = 'https://www.caiso.com/outlook/current'
+const OPEN_METEO = 'https://open-meteo.com/'
+
 function fmtMw(n: number | null | undefined) {
-  if (n == null || !Number.isFinite(n)) return '-'
+  if (n == null || !Number.isFinite(n)) return 'EMPTY'
   return `${Math.round(n).toLocaleString()} MW`
 }
 
 function fmtGw(n: number | null | undefined) {
-  if (n == null || !Number.isFinite(n)) return '-'
+  if (n == null || !Number.isFinite(n)) return 'EMPTY'
   return `${(n / 1000).toFixed(2)} GW`
 }
 
@@ -40,6 +45,13 @@ export function LiveGridPanel() {
   const caiso = data?.caiso
   const fuel = caiso?.fuel
   const clean = fuel ? cleanShareFromFuel(fuel) : null
+  const demandMs = parseCaisoLocal(caiso?.asOf)
+  const fuelMs = caisoIntervalMs(caiso?.produced, fuel?.time)
+  const co2Ms = caisoIntervalMs(caiso?.produced, caiso?.co2?.time)
+  const netMs = caisoIntervalMs(caiso?.produced, caiso?.netDemandTime)
+  const weatherMs = parsePacificIsoLocal(data?.weather?.asOf)
+  const producedMs = parseCaisoLocal(caiso?.produced)
+  const fuelError = data?.sources.find((s) => s.id === 'caiso-fuelsource' && s.status === 'error')
 
   const demandSeries = useMemo(() => {
     if (!caiso?.series.demand?.length) return []
@@ -72,12 +84,11 @@ export function LiveGridPanel() {
           <p className="kicker">Live · California ISO</p>
           <h2 className="page-h2">Today&apos;s grid</h2>
           <p className="sub" style={{ marginBottom: 0 }}>
-            Real data from CAISO Today&apos;s Outlook CSVs
-            {caiso?.asOf ? ` · as of ${caiso.asOf}` : ''}
-            {caiso?.produced ? ` · produced ${caiso.produced}` : ''}. Pull every{' '}
-            {formatRefreshHuman(refreshIntervalMs)} when tab is open (backs off to{' '}
+            CAISO Today&apos;s Outlook CSVs
+            {caiso?.produced ? ` · file produced ${caiso.produced}` : ''}. Pull every{' '}
+            {formatRefreshHuman(refreshIntervalMs)} when the tab is open (backs off to{' '}
             {formatRefreshHuman(REFRESH.caisoHiddenMs)} when hidden). Last pull:{' '}
-            {ageLabel(lastOk)} · edge cache ≤{REFRESH.edgeSMaxAgeSec}s.
+            {ageLabel(lastOk)}. Edge cache about {REFRESH.edgeSMaxAgeSec}s.
           </p>
         </div>
         <div className="btn-row">
@@ -100,38 +111,142 @@ export function LiveGridPanel() {
         <div className="metric" style={{ cursor: 'default' }}>
           <span className="metric-label">Current demand</span>
           <span className="metric-value">
-            {caiso?.currentDemandMw != null ? (caiso.currentDemandMw / 1000).toFixed(2) : '-'}
-            <span className="metric-unit">GW</span>
+            {caiso?.currentDemandMw != null ? (caiso.currentDemandMw / 1000).toFixed(2) : 'EMPTY'}
+            {caiso?.currentDemandMw != null ? <span className="metric-unit">GW</span> : null}
           </span>
           <span className="metric-hint">{fmtMw(caiso?.currentDemandMw)}</span>
+          <LiveStamp
+            source="CAISO systemstatus.csv"
+            href={`${CAISO_OUTLOOK}/systemstatus.csv`}
+            asOfMs={demandMs}
+            staleAfterMs={REFRESH.caisoStaleMs}
+            cadence="about every 5 min"
+          />
         </div>
         <div className="metric" style={{ cursor: 'default' }}>
           <span className="metric-label">Today&apos;s peak</span>
           <span className="metric-value">
-            {caiso?.todaysPeakMw != null ? (caiso.todaysPeakMw / 1000).toFixed(2) : '-'}
-            <span className="metric-unit">GW</span>
+            {caiso?.todaysPeakMw != null ? (caiso.todaysPeakMw / 1000).toFixed(2) : 'EMPTY'}
+            {caiso?.todaysPeakMw != null ? <span className="metric-unit">GW</span> : null}
           </span>
           <span className="metric-hint">{fmtMw(caiso?.todaysPeakMw)}</span>
+          <LiveStamp
+            source="CAISO systemstatus.csv"
+            href={`${CAISO_OUTLOOK}/systemstatus.csv`}
+            asOfMs={demandMs}
+            staleAfterMs={REFRESH.caisoStaleMs}
+            cadence="about every 5 min"
+          />
         </div>
         <div className="metric" style={{ cursor: 'default' }}>
-          <span className="metric-label">Clean share*</span>
+          <span className="metric-label">Net demand</span>
           <span className="metric-value">
-            {clean != null ? clean.toFixed(1) : '-'}
-            <span className="metric-unit">%</span>
+            {caiso?.netDemandMw != null ? (caiso.netDemandMw / 1000).toFixed(2) : 'EMPTY'}
+            {caiso?.netDemandMw != null ? <span className="metric-unit">GW</span> : null}
           </span>
-          <span className="metric-hint">ex-batteries / ambiguous imports</span>
+          <span className="metric-hint">{fmtMw(caiso?.netDemandMw)}</span>
+          <LiveStamp
+            source="CAISO netdemand.csv"
+            href={`${CAISO_OUTLOOK}/netdemand.csv`}
+            asOfMs={netMs}
+            staleAfterMs={REFRESH.caisoStaleMs}
+            cadence="about every 5 min"
+          />
         </div>
         <div className="metric" style={{ cursor: 'default' }}>
-          <span className="metric-label">CO₂ rate</span>
+          <span className="metric-label">Clean share</span>
           <span className="metric-value">
-            {caiso?.co2 ? Math.round(caiso.co2.total).toLocaleString() : '-'}
-            <span className="metric-unit">t/h</span>
+            {clean != null ? clean.toFixed(1) : 'EMPTY'}
+            {clean != null ? <span className="metric-unit">%</span> : null}
           </span>
-          <span className="metric-hint">{caiso?.co2?.time ? `at ${caiso.co2.time}` : 'CAISO co2.csv'}</span>
+          <span className="metric-hint">solar, wind, geo, bio, hydro, nuclear over that plus gas, coal, other, and positive imports</span>
+          <LiveStamp
+            source="CAISO fuelsource.csv"
+            href={`${CAISO_OUTLOOK}/fuelsource.csv`}
+            asOfMs={fuelMs}
+            staleAfterMs={REFRESH.caisoStaleMs}
+            cadence="about every 5 min"
+          />
+        </div>
+        <div className="metric" style={{ cursor: 'default' }}>
+          <span className="metric-label">CO2 rate</span>
+          <span className="metric-value">
+            {caiso?.co2 ? Math.round(caiso.co2.total).toLocaleString() : 'EMPTY'}
+            {caiso?.co2 ? <span className="metric-unit">t/h</span> : null}
+          </span>
+          <span className="metric-hint">{caiso?.co2?.time ? `interval ${caiso.co2.time}` : 'CAISO co2.csv'}</span>
+          <LiveStamp
+            source="CAISO co2.csv"
+            href={`${CAISO_OUTLOOK}/co2.csv`}
+            asOfMs={co2Ms}
+            staleAfterMs={REFRESH.caisoStaleMs}
+            cadence="about every 5 min"
+          />
+        </div>
+        <div className="metric" style={{ cursor: 'default' }}>
+          <span className="metric-label">Forecasted peak</span>
+          <span className="metric-value">
+            {caiso?.forecastedPeakMw != null ? fmtMw(caiso.forecastedPeakMw) : 'EMPTY'}
+          </span>
+          <span className="metric-hint">Forecast. A reported 0 is left blank.</span>
+          <LiveStamp
+            source="CAISO systemstatus.csv"
+            href={`${CAISO_OUTLOOK}/systemstatus.csv`}
+            asOfMs={producedMs}
+            staleAfterMs={REFRESH.caisoStaleMs}
+            cadence="forecast, not a measurement"
+          />
+        </div>
+        <div className="metric" style={{ cursor: 'default' }}>
+          <span className="metric-label">Tomorrow forecast peak</span>
+          <span className="metric-value">
+            {caiso?.tomorrowPeakMw != null ? fmtMw(caiso.tomorrowPeakMw) : 'EMPTY'}
+          </span>
+          <span className="metric-hint">Forecast. A reported 0 is left blank.</span>
+          <LiveStamp
+            source="CAISO systemstatus.csv"
+            href={`${CAISO_OUTLOOK}/systemstatus.csv`}
+            asOfMs={producedMs}
+            staleAfterMs={REFRESH.caisoStaleMs}
+            cadence="forecast, not a measurement"
+          />
+        </div>
+        <div className="metric" style={{ cursor: 'default' }}>
+          <span className="metric-label">Capacity</span>
+          <span className="metric-value">
+            {caiso?.capacity ? fmtMw(caiso.capacity.mw) : 'EMPTY'}
+          </span>
+          <span className="metric-hint">
+            {caiso?.capacity?.label ?? 'Not in the current systemstatus.csv'}
+          </span>
+          <LiveStamp
+            source="CAISO systemstatus.csv"
+            href={`${CAISO_OUTLOOK}/systemstatus.csv`}
+            asOfMs={parseCaisoLocal(caiso?.capacity?.asOf) ?? producedMs}
+            staleAfterMs={REFRESH.caisoStaleMs}
+            cadence="about every 5 min"
+          />
+        </div>
+        <div className="metric" style={{ cursor: 'default' }}>
+          <span className="metric-label">Reserves</span>
+          <span className="metric-value">
+            {caiso?.reserves ? fmtMw(caiso.reserves.mw) : 'EMPTY'}
+          </span>
+          <span className="metric-hint">
+            {caiso?.reserves?.label ?? 'Not in the current systemstatus.csv'}
+          </span>
+          <LiveStamp
+            source="CAISO systemstatus.csv"
+            href={`${CAISO_OUTLOOK}/systemstatus.csv`}
+            asOfMs={parseCaisoLocal(caiso?.reserves?.asOf) ?? producedMs}
+            staleAfterMs={REFRESH.caisoStaleMs}
+            cadence="about every 5 min"
+          />
         </div>
       </div>
 
       {fuel && (
+        <>
         <table className="list-table" style={{ marginBottom: '1.1rem' }}>
           <tbody>
             {(
@@ -164,7 +279,7 @@ export function LiveGridPanel() {
                     </span>
                   )}
                   <span className="muted" style={{ marginLeft: 8 }}>
-                    {fmtGw(Math.abs(mw))}
+                    {fmtGw(mw)}
                   </span>
                 </td>
               </tr>
@@ -178,29 +293,69 @@ export function LiveGridPanel() {
                 </td>
               </tr>
             )}
-            {data?.weather && (
-              <tr>
-                <th scope="row">Weather (Open-Meteo)</th>
-                <td>
-                  {data.weather.tempC.toFixed(1)}°C · wind {data.weather.windKmh.toFixed(1)} km/h ·
-                  solar {data.weather.solarWm2.toFixed(0)} W/m² · {data.weather.location}
-                </td>
-              </tr>
-            )}
-            {caiso?.tomorrowPeakMw != null && (
-              <tr>
-                <th scope="row">Tomorrow peak (f)</th>
-                <td className="mono">{fmtMw(caiso.tomorrowPeakMw)}</td>
-              </tr>
-            )}
           </tbody>
         </table>
+        <LiveStamp
+          source="CAISO fuelsource.csv"
+          href={`${CAISO_OUTLOOK}/fuelsource.csv`}
+          asOfMs={fuelMs}
+          staleAfterMs={REFRESH.caisoStaleMs}
+          cadence="about every 5 min"
+        />
+        {caiso?.storage ? (
+          <LiveStamp
+            source="CAISO storage.csv"
+            href={`${CAISO_OUTLOOK}/storage.csv`}
+            asOfMs={caisoIntervalMs(caiso.produced, caiso.storage.time)}
+            staleAfterMs={REFRESH.caisoStaleMs}
+            cadence="about every 5 min"
+          />
+        ) : null}
+        </>
+      )}
+
+      {!fuel && (
+        <p className="empty-block">
+          <strong className="empty-figure">EMPTY</strong>
+          <span>
+            {' '}
+            Fuel mix is not shown.
+            {fuelError?.message ? ` fuelsource.csv: ${fuelError.message}.` : ' fuelsource.csv has no usable table.'}
+          </span>
+        </p>
+      )}
+
+      {data?.weather ? (
+        <section className="block">
+          <p className="kicker">Weather</p>
+          <h3 className="page-h2">Open-Meteo, Central Valley</h3>
+          <p>
+            {data.weather.tempC.toFixed(1)}°C · wind {data.weather.windKmh.toFixed(1)} km/h · solar{' '}
+            {data.weather.solarWm2.toFixed(0)} W/m² · {data.weather.location}
+          </p>
+          <LiveStamp
+            source="Open-Meteo"
+            href={OPEN_METEO}
+            asOfMs={weatherMs}
+            staleAfterMs={REFRESH.weatherStaleMs}
+            cadence="current conditions"
+          />
+        </section>
+      ) : (
+        <p className="empty-block">
+          <strong className="empty-figure">EMPTY</strong>
+          <span> Weather is not shown. Open-Meteo did not return a current observation.</span>
+        </p>
       )}
 
       <div className="grid-2">
         <section className="block">
           <p className="kicker">Demand</p>
-          <h3 className="page-h2">Load · day / hour ahead</h3>
+          <h3 className="page-h2">Load, with forecasts kept separate</h3>
+          <p className="sub">
+            Current demand is measured. Hour ahead and day ahead are CAISO forecasts, drawn as their
+            own lines.
+          </p>
           <div className="chart-box chart-box-legend" style={{ height: 280 }}>
             {demandSeries.length ? (
               <ResponsiveContainer width="100%" height={280}>
@@ -239,7 +394,7 @@ export function LiveGridPanel() {
                 </LineChart>
               </ResponsiveContainer>
             ) : (
-              <p className="muted">{loading ? 'Loading demand…' : 'No demand series yet.'}</p>
+              <p className="empty-figure">{loading ? 'Loading demand.' : 'EMPTY'}</p>
             )}
           </div>
         </section>
@@ -293,7 +448,7 @@ export function LiveGridPanel() {
                 </AreaChart>
               </ResponsiveContainer>
             ) : (
-              <p className="muted">{loading ? 'Loading fuel mix…' : 'No fuel series yet.'}</p>
+              <p className="empty-figure">{loading ? 'Loading fuel mix.' : 'EMPTY'}</p>
             )}
           </div>
         </section>
@@ -303,9 +458,9 @@ export function LiveGridPanel() {
         <p className="kicker">Sources</p>
         <h3 className="page-h2">All feeds</h3>
         <p className="sub">
-          Live pulls + catalog of research/API sources. EIA requires{' '}
-          <code className="mono">VITE_EIA_API_KEY</code>. OASIS market zip API is listed for backend
-          wiring.
+          CAISO and Open-Meteo are fetched in the browser through the same-origin proxy. EIA-930 is
+          requested from /api/live/eia with the server environment variable EIA_API_KEY. That key is
+          not shipped to the browser.
         </p>
         <div className="table-wrap">
           <table className="data-table">
@@ -352,8 +507,7 @@ export function LiveGridPanel() {
           </table>
         </div>
         <p className="footer-line" style={{ marginTop: '1rem' }}>
-          Data © California ISO Today&apos;s Outlook · weather © Open-Meteo · sample pathway charts remain
-          scenario-scale below.
+          Data: California ISO Today&apos;s Outlook and Open-Meteo. EIA-930 is on the national map.
         </p>
       </section>
     </div>
