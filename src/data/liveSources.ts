@@ -1,11 +1,21 @@
 /**
- * Live multi-source California grid data.
+ * Live California grid data.
  * CAISO Today's Outlook CSVs via same-origin proxy (/api/live/caiso/*).
- * Open-Meteo for CA weather context (browser CORS OK).
- * EIA optional via VITE_EIA_API_KEY.
+ * Open-Meteo for CA weather (browser CORS OK, not gated on the fuel table).
+ * EIA-930 is fetched server-side at /api/live/eia/* with EIA_API_KEY. The key is not read here.
  */
 
-import { csvToObjects, latestWithValues, num, parseCsv } from '../lib/csv'
+import {
+  assertCaisoCsv,
+  caisoStatusFigures,
+  contentTypeIsHtml,
+  csvToObjects,
+  forecastMw,
+  latestWithValues,
+  num,
+  parseCsv,
+  type StatusFigure,
+} from '../lib/csv'
 
 export type SourceHealth = 'ok' | 'error' | 'stale' | 'skipped'
 
@@ -31,6 +41,9 @@ export interface CaisoLiveSnapshot {
   hourAheadMw: number | null
   dayAheadMw: number | null
   netDemandMw: number | null
+  netDemandTime: string | null
+  capacity: StatusFigure | null
+  reserves: StatusFigure | null
   fuel: {
     solar: number
     wind: number
@@ -110,7 +123,10 @@ export interface LiveBundle {
 
 const CAISO_BASE = '/api/live/caiso'
 
-async function fetchText(url: string, timeoutMs = 12000): Promise<{ text: string; ms: number }> {
+async function fetchText(
+  url: string,
+  timeoutMs = 12000
+): Promise<{ text: string; ms: number; contentType: string }> {
   const t0 = performance.now()
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
@@ -122,7 +138,11 @@ async function fetchText(url: string, timeoutMs = 12000): Promise<{ text: string
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const text = await res.text()
-    return { text, ms: Math.round(performance.now() - t0) }
+    return {
+      text,
+      ms: Math.round(performance.now() - t0),
+      contentType: res.headers.get('content-type') ?? '',
+    }
   } finally {
     clearTimeout(timer)
   }
@@ -143,16 +163,18 @@ function parseSystemStatus(text: string): Partial<CaisoLiveSnapshot> {
   const produced = get('produced')?.[1]
   const demand = get('current demand')
   const peak = get("today's peak") ?? get('todays peak')
-  const fpeak = get('forecasted peak')
-  const tpeak = get("tomorrow")
+  const fpeak = [...map.entries()].find(
+    ([k]) => k.includes('forecasted peak') && !k.includes('tomorrow')
+  )?.[1]
+  const tpeak = [...map.entries()].find(([k]) => k.includes('tomorrow'))?.[1]
 
   return {
     produced,
-    asOf: demand?.[2] || produced || new Date().toISOString(),
+    asOf: demand?.[2] || produced || '',
     currentDemandMw: num(demand?.[1]),
     todaysPeakMw: num(peak?.[1]),
-    forecastedPeakMw: num(fpeak?.[1]),
-    tomorrowPeakMw: num(tpeak?.[1]),
+    forecastedPeakMw: forecastMw(num(fpeak?.[1])),
+    tomorrowPeakMw: forecastMw(num(tpeak?.[1])),
   }
 }
 
@@ -277,7 +299,8 @@ function parseNetDemand(text: string) {
   const rows = csvToObjects(text)
   const latest = latestWithValues(rows, ['Net demand', 'Current demand'])
   return {
-    netDemandMw: num(latest?.['Net demand']) ?? num(latest?.['Current demand']),
+    netDemandMw: num(latest?.['Net demand']),
+    netDemandTime: latest?.Time ?? null,
     records: rows.length,
   }
 }
@@ -289,10 +312,10 @@ async function fetchCaisoFile(
   const id = `caiso-${file}`
   const url = `${CAISO_BASE}/${file}.csv`
   try {
-    const { text, ms } = await fetchText(url)
-    if (text.includes('<html') || text.includes('404')) {
-      throw new Error('Not found or HTML error page')
-    }
+    const { text, ms, contentType } = await fetchText(url)
+    if (contentTypeIsHtml(contentType)) throw new Error('HTML content-type')
+    const check = assertCaisoCsv(text, file)
+    if (!check.ok) throw new Error(check.reason)
     sources.push({
       id,
       name: `CAISO ${file}`,
@@ -364,65 +387,11 @@ async function fetchWeather(sources: SourceStatus[]): Promise<WeatherSnapshot | 
   }
 }
 
-async function fetchEia(sources: SourceStatus[]) {
-  const key = import.meta.env.VITE_EIA_API_KEY as string | undefined
-  const base =
-    'https://api.eia.gov/v2/electricity/rto/region-data/data/?frequency=hourly&data[0]=value&facets[respondent][]=CISO&facets[type][]=D&sort[0][column]=period&sort[0][direction]=desc&offset=0&length=24'
-  if (!key) {
-    sources.push({
-      id: 'eia-ciso',
-      name: 'EIA CISO demand (hourly)',
-      organization: 'EIA',
-      url: 'https://www.eia.gov/opendata/',
-      status: 'skipped',
-      message: 'Set VITE_EIA_API_KEY for live EIA pulls',
-      fetchedAt: new Date().toISOString(),
-    })
-    return {
-      note: 'Optional - add VITE_EIA_API_KEY to enable EIA Open Data for CISO hourly demand.',
-    }
-  }
-  const url = `${base}&api_key=${encodeURIComponent(key)}`
-  try {
-    const { text, ms } = await fetchText(url)
-    const json = JSON.parse(text) as {
-      response?: { data?: { period: string; value: number }[] }
-    }
-    const series = (json.response?.data ?? []).map((d) => ({
-      period: d.period,
-      value: Number(d.value),
-    }))
-    sources.push({
-      id: 'eia-ciso',
-      name: 'EIA CISO demand (hourly)',
-      organization: 'EIA',
-      url: 'https://www.eia.gov/opendata/',
-      status: 'ok',
-      latencyMs: ms,
-      records: series.length,
-      fetchedAt: new Date().toISOString(),
-      message: `${series.length} hours`,
-    })
-    return { note: 'EIA Open Data · CISO demand', series }
-  } catch (e) {
-    sources.push({
-      id: 'eia-ciso',
-      name: 'EIA CISO demand (hourly)',
-      organization: 'EIA',
-      url: 'https://www.eia.gov/opendata/',
-      status: 'error',
-      message: e instanceof Error ? e.message : 'Failed',
-      fetchedAt: new Date().toISOString(),
-    })
-    return { note: 'EIA fetch failed' }
-  }
-}
-
 export async function fetchAllLiveSources(): Promise<LiveBundle> {
   const sources: SourceStatus[] = []
   const fetchedAt = new Date().toISOString()
 
-  const [statusTxt, demandTxt, fuelTxt, storageTxt, renTxt, co2Txt, netTxt, weather, eia] =
+  const [statusTxt, demandTxt, fuelTxt, storageTxt, renTxt, co2Txt, netTxt, weather] =
     await Promise.all([
       fetchCaisoFile('systemstatus', sources),
       fetchCaisoFile('demand', sources),
@@ -432,8 +401,17 @@ export async function fetchAllLiveSources(): Promise<LiveBundle> {
       fetchCaisoFile('co2', sources),
       fetchCaisoFile('netdemand', sources),
       fetchWeather(sources),
-      fetchEia(sources),
     ])
+
+  sources.push({
+    id: 'eia-930',
+    name: 'EIA-930 hourly (server)',
+    organization: 'EIA',
+    url: 'https://www.eia.gov/opendata/browser/electricity/rto/region-data',
+    status: 'skipped',
+    message: 'Loaded on the map, demand, balance, and state pages from /api/live/eia. Server env EIA_API_KEY. Not sent to the browser.',
+    fetchedAt,
+  })
 
   // Static catalog entries for sources that need accounts / bulk downloads
   sources.push(
@@ -477,7 +455,10 @@ export async function fetchAllLiveSources(): Promise<LiveBundle> {
     const storage = storageTxt ? parseStorage(storageTxt) : { storage: null, records: 0 }
     const ren = renTxt ? parseRenewables(renTxt) : { renewables: null, records: 0 }
     const co2 = co2Txt ? parseCo2(co2Txt) : { co2: null, records: 0 }
-    const net = netTxt ? parseNetDemand(netTxt) : { netDemandMw: null, records: 0 }
+    const net = netTxt
+      ? parseNetDemand(netTxt)
+      : { netDemandMw: null, netDemandTime: null, records: 0 }
+    const figures = statusTxt ? caisoStatusFigures(parseCsv(statusTxt)) : { capacity: null, reserves: null }
 
     // Prefer systemstatus (matches Today's Outlook card); series still used for charts
     const currentDemandMw = status.currentDemandMw ?? demand.latestCurrent ?? null
@@ -494,6 +475,9 @@ export async function fetchAllLiveSources(): Promise<LiveBundle> {
       hourAheadMw: demand.latestHourAhead,
       dayAheadMw: demand.latestDayAhead,
       netDemandMw: net.netDemandMw,
+      netDemandTime: net.netDemandTime,
+      capacity: figures.capacity,
+      reserves: figures.reserves,
       fuel: fuel.fuel,
       storage: storage.storage,
       renewables: ren.renewables,
@@ -509,7 +493,7 @@ export async function fetchAllLiveSources(): Promise<LiveBundle> {
   const order = { ok: 0, stale: 1, skipped: 2, error: 3 }
   sources.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name))
 
-  return { fetchedAt, caiso, weather, eia, sources }
+  return { fetchedAt, caiso, weather, eia: null, sources }
 }
 
 export function cleanShareFromFuel(fuel: NonNullable<CaisoLiveSnapshot['fuel']>): number {

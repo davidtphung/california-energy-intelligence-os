@@ -58,9 +58,9 @@ The Overview panel pulls **today’s CAISO grid data** (no API key) via a same-o
 | Net demand | `netdemand.csv` |
 | CO₂ | `co2.csv` |
 | Weather | Open-Meteo (Central Valley proxy) |
-| EIA CISO hourly | Optional - set `VITE_EIA_API_KEY` |
+| EIA-930 hourly, state profiles | Server env `EIA_API_KEY` on `/api/live/eia/*`. The key is not sent to the browser. Missing key renders EMPTY. |
 
-Dev: Vite proxies `/api/live/caiso/*`. Prod: `vercel.json` rewrites to `www.caiso.com/outlook/current/*`.
+Dev and `vite preview` proxy `/api/live/caiso/*` and serve `/api/live/eia/*` from `api/eia/handler.mjs`. Prod: `vercel.json` rewrites CAISO to `www.caiso.com/outlook/current/*`. Set `EIA_API_KEY` in the Vercel project. Do not use `VITE_EIA_API_KEY`.
 
 Refresh: CAISO every 15 s when the tab is open (see `src/data/refreshRates.ts` and MASTERFILE.md).
 

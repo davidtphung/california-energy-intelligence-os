@@ -673,7 +673,7 @@ hr,
 /* Metrics strip - table-like, not card bloat */
 .metric-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
   min-width: 0;
   gap: 0;
   border-top: 1px solid var(--line);
@@ -688,6 +688,7 @@ hr,
 }
 
 .metric {
+  min-width: 0;
   padding: 0.85rem 0.9rem 0.9rem 0;
   border-right: 1px solid var(--line-soft);
   background: transparent;
@@ -2697,13 +2698,23 @@ hr,
 }
 
 #state-detail .metric-value,
-#state-detail .metric-label,
-#state-detail .metric-hint {
+#state-detail .metric-label {
   font-size: clamp(0.95rem, 2.2vw, 1.2rem);
   white-space: nowrap;
   overflow-wrap: normal;
   word-break: normal;
   line-height: 1.25;
+}
+
+#state-detail .metric-hint,
+#state-detail .live-stamp,
+#grid-map .metric-hint,
+#grid-map .live-stamp {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  font-weight: 400;
 }
 
 #state-detail .metric-label,
@@ -5063,4 +5074,50 @@ html[data-theme='dark'] .gmap-map-wrap:hover {
 
 .all-src .gmap-mode {
   flex-wrap: wrap;
+}
+
+.live-stamp {
+  margin: 0.35rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--muted, #7a7468);
+}
+
+.live-stamp a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.stale-badge {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.35rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.empty-figure {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.empty-block {
+  margin: 0.75rem 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px dashed var(--line, #ccc);
+  border-radius: var(--radius, 8px);
+}
+
+.us-live-map {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.metric .live-stamp {
+  margin-top: 0.45rem;
 }
